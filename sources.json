@@ -1,604 +1,324 @@
 {
-  "description": "100 источников для ротационного анализа новостей и исследований.",
+  "description": "Очищенный каталог из 40 профильных новостных и аналитических источников по ИИ, GovTech, АПК и Казахстану (полный цикл ротации: 5 дней по 8 источников).",
   "sources": [
     {
-      "category": "Государство",
-      "name": "Gov.kz",
-      "url": "https://www.gov.kz/",
+      "category": "GovTech",
+      "name": "МЦРИАП РК (Gov.kz)",
+      "url": "https://www.gov.kz/memleket/entities/mdai?lang=ru",
+      "query": "site:gov.kz (МЦРИАП OR цифровизация OR ИИ OR GovTech)",
+      "lang": "ru",
       "enabled": true
     },
     {
       "category": "АПК",
-      "name": "МСХ РК",
+      "name": "МСХ РК (Gov.kz)",
       "url": "https://www.gov.kz/org/moa?lang=ru",
+      "query": "site:gov.kz (МСХ OR АПК OR \"сельское хозяйство\" OR субсидии)",
+      "lang": "ru",
       "enabled": true
     },
     {
-      "category": "Данные",
-      "name": "БНС РК",
-      "url": "https://stat.gov.kz/ru/",
+      "category": "Экономика",
+      "name": "МНЭ и Минфин РК (Gov.kz)",
+      "url": "https://www.gov.kz/memleket/entities/economy?lang=ru",
+      "query": "site:gov.kz (МНЭ OR Минфин OR бюджет OR экономика OR цифровизация)",
+      "lang": "ru",
       "enabled": true
     },
     {
-      "category": "Право",
-      "name": "Әділет",
-      "url": "https://adilet.zan.kz/rus",
+      "category": "ЗКО",
+      "name": "Акимат и АПК ЗКО (Gov.kz)",
+      "url": "https://www.gov.kz/memleket/entities/bko?lang=ru",
+      "query": "site:gov.kz (ЗКО OR \"Западно-Казахстан\" OR Уральск)",
+      "lang": "ru",
       "enabled": true
     },
     {
-      "category": "Данные",
-      "name": "Открытые данные",
-      "url": "https://data.egov.kz/",
-      "enabled": true
-    },
-    {
-      "category": "Бюджет",
-      "name": "Открытые бюджеты",
-      "url": "https://budget.egov.kz/",
-      "enabled": true
-    },
-    {
-      "category": "Государство",
-      "name": "Открытое правительство",
-      "url": "https://open.egov.kz/",
-      "enabled": true
-    },
-    {
-      "category": "Право",
-      "name": "Открытые НПА",
-      "url": "https://legalacts.egov.kz/",
-      "enabled": true
-    },
-    {
-      "category": "Государство",
-      "name": "eOtinish",
-      "url": "https://eotinish.gov.kz/",
+      "category": "Астана",
+      "name": "Акимат Астаны (Gov.kz)",
+      "url": "https://www.gov.kz/memleket/entities/astana?lang=ru",
+      "query": "site:gov.kz Астана (цифровизация OR ИИ OR инновации OR смарт)",
+      "lang": "ru",
       "enabled": true
     },
     {
       "category": "Государство",
       "name": "Премьер-министр РК",
       "url": "https://primeminister.kz/ru",
+      "query": "site:primeminister.kz (ИИ OR цифровизация OR АПК OR GovTech OR сельское)",
+      "lang": "ru",
       "enabled": true
     },
     {
       "category": "Государство",
       "name": "Акорда",
       "url": "https://www.akorda.kz/ru",
+      "query": "site:akorda.kz (ИИ OR цифровизация OR АПК OR экономика)",
+      "lang": "ru",
+      "enabled": true
+    },
+    {
+      "category": "Данные",
+      "name": "БНС РК",
+      "url": "https://stat.gov.kz/ru/",
+      "query": "site:stat.gov.kz",
+      "lang": "ru",
       "enabled": true
     },
     {
       "category": "Право",
-      "name": "Мажилис",
+      "name": "Мажилис и Сенат РК",
       "url": "https://www.parlam.kz/ru/mazhilis",
-      "enabled": true
-    },
-    {
-      "category": "Право",
-      "name": "Сенат",
-      "url": "https://senate.parlam.kz/ru-RU",
-      "enabled": true
-    },
-    {
-      "category": "Государство",
-      "name": "Высшая аудиторская палата",
-      "url": "https://www.gov.kz/memleket/entities/esep?lang=ru",
-      "enabled": true
-    },
-    {
-      "category": "Государство",
-      "name": "Антикор",
-      "url": "https://www.gov.kz/memleket/entities/anticorruption?lang=ru",
-      "enabled": true
-    },
-    {
-      "category": "Экономика",
-      "name": "Минфин РК",
-      "url": "https://www.gov.kz/memleket/entities/minfin?lang=ru",
-      "enabled": true
-    },
-    {
-      "category": "Экономика",
-      "name": "МНЭ РК",
-      "url": "https://www.gov.kz/memleket/entities/economy?lang=ru",
-      "enabled": true
-    },
-    {
-      "category": "Экономика",
-      "name": "Нацбанк РК",
-      "url": "https://nationalbank.kz/ru",
-      "enabled": true
-    },
-    {
-      "category": "Государство",
-      "name": "АСПИР РК",
-      "url": "https://www.gov.kz/memleket/entities/aspir?lang=ru",
-      "enabled": true
-    },
-    {
-      "category": "GovTech",
-      "name": "МЦРИАП РК",
-      "url": "https://www.gov.kz/memleket/entities/mdai?lang=ru",
-      "enabled": true
-    },
-    {
-      "category": "ЗКО",
-      "name": "Акимат ЗКО",
-      "url": "https://www.gov.kz/memleket/entities/bko?lang=ru",
-      "enabled": true
-    },
-    {
-      "category": "ЗКО",
-      "name": "Маслихат ЗКО",
-      "url": "https://www.gov.kz/memleket/entities/maslihat-bko?lang=ru",
-      "enabled": true
-    },
-    {
-      "category": "АПК",
-      "name": "Управление сельского хозяйства ЗКО",
-      "url": "https://www.gov.kz/memleket/entities/bko-agriculture?lang=ru",
-      "enabled": true
-    },
-    {
-      "category": "Астана",
-      "name": "Акимат Астаны",
-      "url": "https://www.gov.kz/memleket/entities/astana?lang=ru",
-      "enabled": true
-    },
-    {
-      "category": "Астана",
-      "name": "Маслихат Астаны",
-      "url": "https://www.gov.kz/memleket/entities/astana-maslihat?lang=ru",
+      "query": "(site:parlam.kz OR site:senate.parlam.kz) (ИИ OR цифровизация OR закон OR АПК)",
+      "lang": "ru",
       "enabled": true
     },
     {
       "category": "Бизнес",
       "name": "Atameken",
       "url": "https://atameken.kz/ru",
+      "query": "site:atameken.kz (АПК OR цифровизация OR ИИ OR субсидии)",
+      "lang": "ru",
+      "enabled": true
+    },
+    {
+      "category": "Экономика",
+      "name": "Нацбанк РК",
+      "url": "https://nationalbank.kz/ru",
+      "query": "site:nationalbank.kz",
+      "lang": "ru",
       "enabled": true
     },
     {
       "category": "Инвестиции",
       "name": "Kazakh Invest",
       "url": "https://invest.gov.kz/ru/",
-      "enabled": true
-    },
-    {
-      "category": "Торговля",
-      "name": "QazTrade",
-      "url": "https://qaztrade.org.kz/ru",
+      "query": "site:invest.gov.kz",
+      "lang": "ru",
       "enabled": true
     },
     {
       "category": "АПК",
-      "name": "KazAgroFinance",
+      "name": "KazAgroFinance и АКК",
       "url": "https://kazagrofinance.kz/ru/",
+      "query": "site:kazagrofinance.kz OR site:agrocredit.kz",
+      "lang": "ru",
       "enabled": true
     },
     {
-      "category": "АПК",
-      "name": "Аграрная кредитная корпорация",
-      "url": "https://www.agrocredit.kz/ru/",
+      "category": "Пресса РК",
+      "name": "Kursiv Media KZ",
+      "url": "https://kz.kursiv.media/",
+      "rss": "https://kz.kursiv.media/feed/",
+      "lang": "ru",
       "enabled": true
     },
     {
-      "category": "ИИ",
-      "name": "OECD AI",
-      "url": "https://oecd.ai/en/",
-      "enabled": true
-    },
-    {
-      "category": "GovTech",
-      "name": "OECD OPSI",
-      "url": "https://oecd-opsi.org/",
-      "enabled": true
-    },
-    {
-      "category": "Политика",
-      "name": "OECD",
-      "url": "https://www.oecd.org/",
-      "enabled": true
-    },
-    {
-      "category": "GovTech",
-      "name": "World Bank GovTech",
-      "url": "https://www.worldbank.org/en/programs/govtech",
-      "enabled": true
-    },
-    {
-      "category": "GovTech",
-      "name": "UN E-Government",
-      "url": "https://publicadministration.un.org/egovkb/en-us/",
+      "category": "ИТ РК",
+      "name": "Astana Hub",
+      "url": "https://astanahub.com/",
+      "query": "site:astanahub.com (AI OR ИИ OR хакатон OR стартап OR GovTech)",
+      "lang": "ru",
       "enabled": true
     },
     {
       "category": "Развитие",
       "name": "UNDP Kazakhstan",
       "url": "https://www.undp.org/kazakhstan",
+      "query": "site:undp.org/kazakhstan",
+      "lang": "en",
       "enabled": true
     },
     {
       "category": "ИИ",
-      "name": "UNESCO AI Ethics",
-      "url": "https://www.unesco.org/en/artificial-intelligence/recommendation-ethics",
-      "enabled": true
-    },
-    {
-      "category": "ИИ",
-      "name": "Council of Europe AI",
-      "url": "https://www.coe.int/en/web/artificial-intelligence",
-      "enabled": true
-    },
-    {
-      "category": "GovTech",
-      "name": "EU Digital",
-      "url": "https://digital-strategy.ec.europa.eu/",
-      "enabled": true
-    },
-    {
-      "category": "ИИ",
-      "name": "EU AI Office",
-      "url": "https://digital-strategy.ec.europa.eu/en/policies/ai-office",
-      "enabled": true
-    },
-    {
-      "category": "ИИ",
-      "name": "NIST AI RMF",
-      "url": "https://www.nist.gov/itl/ai-risk-management-framework",
-      "enabled": true
-    },
-    {
-      "category": "ИИ",
-      "name": "GPAI",
-      "url": "https://gpai.ai/",
-      "enabled": true
-    },
-    {
-      "category": "ИИ",
-      "name": "GOV.UK AI",
-      "url": "https://www.gov.uk/government/collections/artificial-intelligence",
-      "enabled": true
-    },
-    {
-      "category": "ИИ",
-      "name": "Singapore AI",
-      "url": "https://www.smartnation.gov.sg/initiatives/artificial-intelligence/",
-      "enabled": true
-    },
-    {
-      "category": "Исследования",
-      "name": "JRC",
-      "url": "https://joint-research-centre.ec.europa.eu/",
-      "enabled": true
-    },
-    {
-      "category": "ИИ",
-      "name": "OpenAI",
-      "url": "https://openai.com/news/",
-      "enabled": true
-    },
-    {
-      "category": "ИИ",
-      "name": "Anthropic",
+      "name": "Anthropic News",
       "url": "https://www.anthropic.com/news",
+      "query": "site:anthropic.com/news",
+      "lang": "en",
       "enabled": true
     },
     {
       "category": "ИИ",
-      "name": "Google DeepMind",
-      "url": "https://deepmind.google/discover/blog/",
-      "enabled": true
-    },
-    {
-      "category": "ИИ",
-      "name": "Microsoft AI",
-      "url": "https://www.microsoft.com/en-us/ai",
-      "enabled": true
-    },
-    {
-      "category": "ИИ",
-      "name": "Meta AI",
+      "name": "Meta AI Blog",
       "url": "https://ai.meta.com/blog/",
-      "enabled": true
-    },
-    {
-      "category": "ИИ",
-      "name": "Hugging Face",
-      "url": "https://huggingface.co/",
+      "query": "site:ai.meta.com/blog",
+      "lang": "en",
       "enabled": true
     },
     {
       "category": "ИИ",
       "name": "Mistral AI",
       "url": "https://mistral.ai/news/",
+      "query": "site:mistral.ai",
+      "lang": "en",
       "enabled": true
     },
     {
       "category": "ИИ",
-      "name": "Cohere",
+      "name": "Cohere Blog",
       "url": "https://cohere.com/blog",
+      "query": "site:cohere.com/blog",
+      "lang": "en",
       "enabled": true
     },
     {
       "category": "ИИ",
-      "name": "NVIDIA AI",
-      "url": "https://blogs.nvidia.com/blog/category/deep-learning/",
-      "enabled": true
-    },
-    {
-      "category": "ИИ",
-      "name": "AWS ML Blog",
-      "url": "https://aws.amazon.com/blogs/machine-learning/",
+      "name": "Microsoft AI",
+      "url": "https://blogs.microsoft.com/ai/",
+      "query": "site:blogs.microsoft.com/ai",
+      "lang": "en",
       "enabled": true
     },
     {
       "category": "ИИ",
       "name": "Google AI Developers",
-      "url": "https://ai.google.dev/",
+      "url": "https://developers.googleblog.com/",
+      "query": "site:developers.googleblog.com (Gemini OR agent OR AI)",
+      "lang": "en",
       "enabled": true
     },
     {
-      "category": "Разработка",
-      "name": "GitHub Trending",
-      "url": "https://github.com/trending",
+      "category": "Агенты",
+      "name": "LangChain Blog",
+      "url": "https://blog.langchain.dev/",
+      "query": "site:blog.langchain.dev OR site:blog.langchain.com",
+      "lang": "en",
+      "enabled": true
+    },
+    {
+      "category": "Агенты",
+      "name": "LlamaIndex Blog",
+      "url": "https://www.llamaindex.ai/blog",
+      "query": "site:llamaindex.ai/blog",
+      "lang": "en",
       "enabled": true
     },
     {
       "category": "Автоматизация",
-      "name": "n8n",
-      "url": "https://n8n.io/workflows/",
+      "name": "n8n Blog",
+      "url": "https://blog.n8n.io/",
+      "query": "site:blog.n8n.io OR site:n8n.io/blog",
+      "lang": "en",
       "enabled": true
     },
     {
       "category": "ИИ",
-      "name": "LangChain",
-      "url": "https://blog.langchain.dev/",
+      "name": "OECD AI & OPSI",
+      "url": "https://oecd.ai/en/",
+      "query": "site:oecd.ai OR site:oecd-opsi.org",
+      "lang": "en",
+      "enabled": true
+    },
+    {
+      "category": "GovTech",
+      "name": "World Bank GovTech & Digital",
+      "url": "https://www.worldbank.org/en/programs/govtech",
+      "query": "site:worldbank.org (GovTech OR \"digital government\" OR \"artificial intelligence\")",
+      "lang": "en",
+      "enabled": true
+    },
+    {
+      "category": "GovTech",
+      "name": "EU Digital Strategy & AI Office",
+      "url": "https://digital-strategy.ec.europa.eu/",
+      "query": "site:digital-strategy.ec.europa.eu (AI OR GovTech OR digital)",
+      "lang": "en",
+      "enabled": true
+    },
+    {
+      "category": "GovTech",
+      "name": "GOV.UK AI & Digital",
+      "url": "https://www.gov.uk/government/collections/artificial-intelligence",
+      "query": "site:gov.uk (\"artificial intelligence\" OR GovTech OR \"AI safety\")",
+      "lang": "en",
+      "enabled": true
+    },
+    {
+      "category": "GovTech",
+      "name": "Singapore Smart Nation",
+      "url": "https://www.smartnation.gov.sg/",
+      "query": "site:smartnation.gov.sg OR site:tech.gov.sg",
+      "lang": "en",
       "enabled": true
     },
     {
       "category": "ИИ",
-      "name": "LlamaIndex",
-      "url": "https://www.llamaindex.ai/blog",
+      "name": "NIST AI",
+      "url": "https://www.nist.gov/",
+      "query": "site:nist.gov (\"artificial intelligence\" OR AI OR agent)",
+      "lang": "en",
       "enabled": true
     },
     {
-      "category": "АПК",
-      "name": "FAO",
-      "url": "https://www.fao.org/home/en",
-      "enabled": true
-    },
-    {
-      "category": "Данные",
-      "name": "FAOSTAT",
-      "url": "https://www.fao.org/faostat/en/",
+      "category": "ИИ",
+      "name": "UNESCO & Council of Europe AI",
+      "url": "https://www.unesco.org/",
+      "query": "(site:unesco.org OR site:coe.int) \"artificial intelligence\"",
+      "lang": "en",
       "enabled": true
     },
     {
       "category": "АПК",
       "name": "FAO Digital Agriculture",
-      "url": "https://www.fao.org/digital-agriculture/en/",
-      "enabled": true
-    },
-    {
-      "category": "АПК",
-      "name": "OECD Agriculture",
-      "url": "https://www.oecd.org/en/topics/agriculture-and-food.html",
+      "url": "https://www.fao.org/",
+      "query": "site:fao.org (digital OR AI OR agriculture OR agritech)",
+      "lang": "en",
       "enabled": true
     },
     {
       "category": "АПК",
       "name": "World Bank Agriculture",
       "url": "https://www.worldbank.org/en/topic/agriculture",
+      "query": "site:worldbank.org (agriculture OR agritech OR food)",
+      "lang": "en",
       "enabled": true
     },
     {
       "category": "АПК",
-      "name": "CGIAR",
+      "name": "CGIAR & IFPRI",
       "url": "https://www.cgiar.org/",
+      "query": "site:cgiar.org OR site:ifpri.org",
+      "lang": "en",
       "enabled": true
     },
     {
       "category": "АПК",
-      "name": "IFPRI",
-      "url": "https://www.ifpri.org/",
-      "enabled": true
-    },
-    {
-      "category": "АПК",
-      "name": "USDA ERS",
+      "name": "USDA ERS & FAS",
       "url": "https://www.ers.usda.gov/",
+      "query": "site:ers.usda.gov OR site:fas.usda.gov",
+      "lang": "en",
       "enabled": true
     },
     {
       "category": "АПК",
-      "name": "USDA FAS",
-      "url": "https://www.fas.usda.gov/",
-      "enabled": true
-    },
-    {
-      "category": "АПК",
-      "name": "CABI",
-      "url": "https://www.cabi.org/",
-      "enabled": true
-    },
-    {
-      "category": "АПК",
-      "name": "AGROVOC",
-      "url": "https://www.fao.org/agrovoc/",
-      "enabled": true
-    },
-    {
-      "category": "АПК",
-      "name": "World Agri-Tech",
-      "url": "https://worldagritechinnovation.com/",
-      "enabled": true
-    },
-    {
-      "category": "АПК",
-      "name": "AgFunderNews",
-      "url": "https://agfundernews.com/",
-      "enabled": true
-    },
-    {
-      "category": "АПК",
-      "name": "Precision Agriculture",
-      "url": "https://www.precisionag.com/",
+      "name": "PrecisionAg & Global AgTech",
+      "url": "https://www.globalagtechinitiative.com/",
+      "query": "site:globalagtechinitiative.com OR site:precisionag.com",
+      "lang": "en",
       "enabled": true
     },
     {
       "category": "АПК",
       "name": "EIT Food",
       "url": "https://www.eitfood.eu/",
+      "query": "site:eitfood.eu",
+      "lang": "en",
       "enabled": true
     },
     {
-      "category": "Данные",
+      "category": "Наука",
+      "name": "Stanford HAI",
+      "url": "https://hai.stanford.edu/",
+      "query": "site:hai.stanford.edu",
+      "lang": "en",
+      "enabled": true
+    },
+    {
+      "category": "Наука",
       "name": "Our World in Data",
       "url": "https://ourworldindata.org/",
-      "enabled": true
-    },
-    {
-      "category": "Данные",
-      "name": "World Bank Data",
-      "url": "https://data.worldbank.org/",
-      "enabled": true
-    },
-    {
-      "category": "Данные",
-      "name": "IMF Data",
-      "url": "https://data.imf.org/",
-      "enabled": true
-    },
-    {
-      "category": "Данные",
-      "name": "UNData",
-      "url": "https://data.un.org/",
-      "enabled": true
-    },
-    {
-      "category": "Данные",
-      "name": "Eurostat",
-      "url": "https://ec.europa.eu/eurostat/",
-      "enabled": true
-    },
-    {
-      "category": "Данные",
-      "name": "OECD Data Explorer",
-      "url": "https://data-explorer.oecd.org/",
-      "enabled": true
-    },
-    {
-      "category": "Данные",
-      "name": "UN Comtrade",
-      "url": "https://comtradeplus.un.org/",
-      "enabled": true
-    },
-    {
-      "category": "Наука",
-      "name": "Google Scholar",
-      "url": "https://scholar.google.com/",
-      "enabled": true
-    },
-    {
-      "category": "Наука",
-      "name": "arXiv AI",
-      "url": "https://arxiv.org/list/cs.AI/recent",
-      "enabled": true
-    },
-    {
-      "category": "Наука",
-      "name": "Papers with Code",
-      "url": "https://paperswithcode.com/",
-      "enabled": true
-    },
-    {
-      "category": "Данные",
-      "name": "Kaggle",
-      "url": "https://www.kaggle.com/",
-      "enabled": true
-    },
-    {
-      "category": "Наука",
-      "name": "SSRN",
-      "url": "https://www.ssrn.com/",
-      "enabled": true
-    },
-    {
-      "category": "Наука",
-      "name": "Zenodo",
-      "url": "https://zenodo.org/",
-      "enabled": true
-    },
-    {
-      "category": "Наука",
-      "name": "ResearchGate",
-      "url": "https://www.researchgate.net/",
-      "enabled": true
-    },
-    {
-      "category": "ИИ",
-      "name": "Stanford AI Index",
-      "url": "https://aiindex.stanford.edu/",
-      "enabled": true
-    },
-    {
-      "category": "События",
-      "name": "Astana Hub Events",
-      "url": "https://astanahub.com/ru/event/calendar/",
-      "enabled": true
-    },
-    {
-      "category": "События",
-      "name": "Digital Bridge",
-      "url": "https://digitalbridge.kz/",
-      "enabled": true
-    },
-    {
-      "category": "События",
-      "name": "Ticketon Astana",
-      "url": "https://ticketon.kz/astana",
-      "enabled": true
-    },
-    {
-      "category": "События",
-      "name": "Teatr.kz",
-      "url": "https://teatr.kz/",
-      "enabled": true
-    },
-    {
-      "category": "События",
-      "name": "Киноафиша Астаны",
-      "url": "https://www.kinoafisha.info/astana/",
-      "enabled": true
-    },
-    {
-      "category": "События",
-      "name": "Qazaqconcert",
-      "url": "https://qazaqconcert.kz/",
-      "enabled": true
-    },
-    {
-      "category": "События",
-      "name": "Astana Opera",
-      "url": "https://astanaopera.kz/",
-      "enabled": true
-    },
-    {
-      "category": "События",
-      "name": "Astana Ballet",
-      "url": "https://astanaballet.com/",
-      "enabled": true
-    },
-    {
-      "category": "События",
-      "name": "Национальный музей РК",
-      "url": "https://nationalmuseum.kz/",
-      "enabled": true
-    },
-    {
-      "category": "События",
-      "name": "American Space Astana",
-      "url": "https://www.instagram.com/americanspaceastana/",
+      "query": "site:ourworldindata.org (AI OR agriculture OR technology)",
+      "lang": "en",
       "enabled": true
     }
   ]
