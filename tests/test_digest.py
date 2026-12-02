@@ -154,6 +154,90 @@ class DigestTests(unittest.TestCase):
         self.assertEqual(len(res2["news"]), 0)
         self.assertEqual(rejected2, 1)
 
+    def test_parse_telegram_channel_and_github_release_prefix(self) -> None:
+        tg_html = b"""
+        <div class="tgme_widget_message_wrap">
+          <div class="tgme_widget_message" data-post="astana_hub/42">
+            <div class="tgme_widget_message_text">Astana Hub launched a new AI Agents accelerator in Kazakhstan. Full details inside.</div>
+            <time datetime="2026-12-02T05:00:00+00:00"></time>
+          </div>
+        </div>
+        """
+        tg_items = digest.parse_telegram_channel(tg_html, "astana_hub")
+        self.assertEqual(len(tg_items), 1)
+        self.assertEqual(tg_items[0]["source"], "t.me/astana_hub")
+        self.assertEqual(tg_items[0]["link"], "https://t.me/astana_hub/42")
+        self.assertIn("agents", digest.topics_of(tg_items[0]))
+
+        atom = b"""<?xml version="1.0" encoding="UTF-8"?>
+        <feed xmlns="http://www.w3.org/2005/Atom">
+          <entry>
+            <title>v2.0.0</title>
+            <link rel="alternate" href="https://github.com/n8n-io/n8n/releases/tag/v2.0.0"/>
+            <updated>2026-12-02T02:00:00Z</updated>
+            <content>Major workflow automation update</content>
+          </entry>
+        </feed>
+        """
+        gh_items = digest.parse_feed(atom, "https://github.com/n8n-io/n8n/releases.atom")
+        self.assertEqual(len(gh_items), 1)
+        self.assertEqual(gh_items[0]["title"], "n8n: v2.0.0")
+        self.assertIn("agents", digest.topics_of(gh_items[0]))
+
+    def test_story_clustering_and_html_render(self) -> None:
+        items = [
+            {
+                "id": "id1111111111",
+                "title": "OpenAI launches Agents SDK v2",
+                "summary": "OpenAI announced Agents SDK v2 with MCP support.",
+                "source": "openai.com",
+                "link": "https://openai.com/news/agents-v2",
+                "date": self.now,
+                "topics": ["agents"],
+            },
+            {
+                "id": "id2222222222",
+                "title": "TechCrunch covers OpenAI Agents SDK v2",
+                "summary": "Coverage of OpenAI Agents SDK v2 release.",
+                "source": "techcrunch.com",
+                "link": "https://techcrunch.com/agents-v2",
+                "date": self.now,
+                "topics": ["agents"],
+            },
+        ]
+        raw = {
+            "news": [
+                {
+                    "id": "id1111111111",
+                    "also_ids": ["id2222222222", "nonexistent"],
+                    "title_ru": "OpenAI выпустила Agents SDK v2 & MCP",
+                    "fact": "Компания заявила о выходе Agents SDK с поддержкой MCP.",
+                    "evidence": "announced Agents SDK v2 with MCP",
+                    "analysis": "Упрощает интеграцию инструментов.",
+                    "use": "Тестирование в автоматизации.",
+                    "score": 9,
+                },
+                {
+                    "id": "id2222222222",
+                    "title_ru": "Дубликат сюжета",
+                    "fact": "Повторный пересказ.",
+                    "evidence": "Coverage of OpenAI Agents SDK",
+                    "analysis": "Дубль.",
+                    "use": "Нет.",
+                    "score": 5,
+                },
+            ],
+            "tools": [],
+        }
+        res, _ = digest.validate(raw, items, False, {"max_news": 5, "max_tools": 3})
+        self.assertEqual(len(res["news"]), 1)
+        self.assertEqual(res["news"][0]["also_ids"], ["id2222222222"])
+        html_out = digest.render(items, res, [], [{"source": "https://openai.com/news/rss.xml", "ok": True}], 0, self.now, "news", {"timezone": "Asia/Almaty"})
+        self.assertIn("Agents SDK v2 &amp; MCP", html_out)
+        self.assertIn("<blockquote expandable>", html_out)
+        self.assertIn("Также пишут:", html_out)
+        self.assertIn("techcrunch.com", html_out)
+
 
 if __name__ == "__main__":
     unittest.main()
