@@ -165,7 +165,7 @@
       "category": "ИИ",
       "name": "Microsoft AI",
       "url": "https://blogs.microsoft.com/ai/",
-      "query": "site:blogs.microsoft.com/ai",
+      "rss": "https://blogs.microsoft.com/ai/feed/",
       "lang": "en",
       "enabled": true
     },
@@ -173,15 +173,15 @@
       "category": "ИИ",
       "name": "Google AI Developers",
       "url": "https://developers.googleblog.com/",
-      "query": "site:developers.googleblog.com (Gemini OR agent OR AI)",
+      "rss": "https://developers.googleblog.com/feeds/posts/default?alt=rss",
       "lang": "en",
       "enabled": true
     },
     {
       "category": "Агенты",
       "name": "LangChain Blog",
-      "url": "https://blog.langchain.dev/",
-      "query": "site:blog.langchain.dev OR site:blog.langchain.com",
+      "url": "https://blog.langchain.com/",
+      "rss": "https://blog.langchain.com/rss/",
       "lang": "en",
       "enabled": true
     },
@@ -197,7 +197,7 @@
       "category": "Автоматизация",
       "name": "n8n Blog",
       "url": "https://blog.n8n.io/",
-      "query": "site:blog.n8n.io OR site:n8n.io/blog",
+      "rss": "https://blog.n8n.io/rss/",
       "lang": "en",
       "enabled": true
     },
@@ -205,7 +205,7 @@
       "category": "ИИ",
       "name": "OECD AI & OPSI",
       "url": "https://oecd.ai/en/",
-      "query": "site:oecd.ai OR site:oecd-opsi.org",
+      "rss": "https://wp.oecd.ai/feed/",
       "lang": "en",
       "enabled": true
     },
@@ -317,7 +317,7 @@
       "category": "Наука",
       "name": "Our World in Data",
       "url": "https://ourworldindata.org/",
-      "query": "site:ourworldindata.org (AI OR agriculture OR technology)",
+      "rss": "https://ourworldindata.org/atom.xml",
       "lang": "en",
       "enabled": true
     }
