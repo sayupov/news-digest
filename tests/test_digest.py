@@ -9,6 +9,8 @@ class DigestTests(unittest.TestCase):
     def setUp(self) -> None:
         self.now = datetime(2026, 12, 2, 3, 0, tzinfo=timezone.utc)
 
+    # ------------------------------------------------------------------ sources & catalog
+
     def test_catalog_feeds_advances_without_overlap(self) -> None:
         cfg = {
             "timezone": "Asia/Almaty",
@@ -34,6 +36,25 @@ class DigestTests(unittest.TestCase):
         self.assertTrue(any("hl=ru&gl=KZ&ceid=KZ%3Aru" in u for u in all_feeds))
         self.assertFalse(any("instagram.com" in u for u in all_feeds))
         self.assertFalse(any("teatr.kz" in u for u in all_feeds))
+
+    def test_parse_feed_preserves_rich_rss_content(self) -> None:
+        body = "Detailed paragraph about agent memory architecture and benchmark latency improvements. " * 12
+        xml_payload = f"""<?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+          <channel>
+            <item>
+              <title>New Agent Memory System</title>
+              <link>https://openai.com/news/agent-memory</link>
+              <description>Short teaser.</description>
+              <content:encoded><![CDATA[<p>{body}</p>]]></content:encoded>
+              <pubDate>Wed, 02 Dec 2026 02:00:00 GMT</pubDate>
+            </item>
+          </channel>
+        </rss>""".encode("utf-8")
+        records = digest.parse_feed(xml_payload, "https://openai.com/news/rss.xml")
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["summary"], "Short teaser.")
+        self.assertGreater(len(records[0]["rss_content"]), 400)
 
     def test_relevant_event_blocks_vendor_webinars_and_keeps_kz_and_conferences(self) -> None:
         vendor = {
@@ -122,37 +143,173 @@ class DigestTests(unittest.TestCase):
         self.assertEqual(events[0]["source"], "astanahub.com")
         self.assertTrue(digest.relevant_event(events[0]))
 
-    def test_validate_enforces_exact_evidence_and_no_invented_numbers(self) -> None:
+    # ------------------------------------------------------------------ full-article reader
+
+    def test_extract_article_text_focuses_on_article_and_strips_boilerplate(self) -> None:
+        html_doc = """
+        <html>
+          <head><title>Deep Dive</title></head>
+          <body>
+            <header><nav><p>Home About Pricing Subscribe Now Sign In</p></nav></header>
+            <div class="cookie-banner"><p>We use cookies to improve your browsing experience across our sites.</p></div>
+            <article>
+              <h1>How Autonomous Agents Reduce Latency by 42%</h1>
+              <p>Engineers redesigned the orchestration loop so tool calls run concurrently instead of waiting sequentially for every network roundtrip.</p>
+              <p>In production benchmarks across 1200 enterprise workflows, median response time dropped from 9.4 seconds to 5.4 seconds while keeping accuracy stable at 94.2%.</p>
+              <p>The team also introduced deterministic guardrails that verify every external citation against fetched source text before delivering a briefing to end users.</p>
+            </article>
+            <aside class="newsletter-signup"><p>Join 50000 subscribers for weekly updates in your inbox.</p></aside>
+            <footer><p>Copyright 2026 Example Media Group. All rights reserved.</p></footer>
+          </body>
+        </html>
+        """
+        extracted = digest.extract_article_text(html_doc)
+        self.assertIn("42%", extracted)
+        self.assertIn("1200 enterprise workflows", extracted)
+        self.assertNotIn("We use cookies", extracted)
+        self.assertNotIn("Join 50000 subscribers", extracted)
+        self.assertNotIn("Copyright 2026", extracted)
+
+    def test_extract_article_text_supports_json_ld_and_rejects_bot_challenge(self) -> None:
+        ld_body = (
+            "Kazakhstan launched a unified digital registry for agricultural subsidies covering "
+            "more than 45000 farms across 17 regions. Farmers now submit satellite-verified parcel "
+            "data directly through eGov mobile, cutting approval turnaround from 30 days to 5 days. "
+            "Independent auditors highlighted transparency gains and automated anomaly flags."
+        )
+        html_ld = (
+            '<html><head><script type="application/ld+json">'
+            + json.dumps({"@type": "NewsArticle", "articleBody": ld_body})
+            + "</script></head><body><p>Short stub.</p></body></html>"
+        )
+        extracted = digest.extract_article_text(html_ld)
+        self.assertIn("45000 farms", extracted)
+        self.assertIn("30 days to 5 days", extracted)
+
+        challenge = "<html><body><h1>Just a moment...</h1><p>Please verify you are human to continue.</p></body></html>"
+        self.assertEqual(digest.extract_article_text(challenge), "")
+
+    # ------------------------------------------------------------------ analyst triage & quality gate
+
+    def test_triage_items_picks_editor_selection_and_falls_back_cleanly(self) -> None:
+        items = [
+            {
+                "id": f"id{i}",
+                "title": f"Story {i}",
+                "summary": "Summary text",
+                "source": "openai.com",
+                "link": f"https://openai.com/news/{i}",
+                "date": self.now,
+                "topics": ["agents"],
+            }
+            for i in range(10)
+        ]
+
+        def fake_llm(*_a, **_kw):
+            return {"selected_ids": ["id7", "id2", "id9"], "dropped_reasons": {"id0": "fluff"}}
+
+        picked = digest.triage_items(items, "news", self.now, {"triage_pool_size": 4}, llm_fn=fake_llm)
+        self.assertEqual([p["id"] for p in picked[:3]], ["id7", "id2", "id9"])
+        self.assertEqual(len(picked), 4)
+
+        def broken_llm(*_a, **_kw):
+            raise RuntimeError("quota")
+
+        fallback = digest.triage_items(items, "news", self.now, {"triage_pool_size": 4}, llm_fn=broken_llm)
+        self.assertEqual([p["id"] for p in fallback], ["id0", "id1", "id2", "id3"])
+
+    def test_validate_checks_full_article_evidence_and_filters_invented_numbers(self) -> None:
         items = [{
             "id": "abc123456789",
-            "title": "OpenAI releases new agent framework with 5 tools",
-            "summary": "The company announced 5 core tools for autonomous workflows.",
+            "title": "OpenAI releases new agent framework",
+            "summary": "Short RSS teaser.",
+            "article_text": (
+                "The company announced 5 core tools for autonomous workflows and measured a 38% "
+                "reduction in manual orchestration overhead across pilot teams."
+            ),
+            "read_mode": "full",
             "source": "openai.com",
             "link": "https://openai.com/news/agents",
             "date": self.now,
             "topics": ["agents"],
         }]
         raw_ok = {
+            "executive_summary": "Главный тренд дня — упрощение оркестрации ИИ-агентов.",
             "news": [{
                 "id": "abc123456789",
-                "title_ru": "OpenAI представила фреймворк агентов",
-                "fact": "Компания заявила о 5 базовых инструментах для автономных сценариев.",
-                "evidence": "announced 5 core tools for autonomous",
-                "analysis": "Упрощает создание агентных цепочек.",
-                "use": "Тестирование в рабочих процессах автоматизации.",
-                "score": 8,
+                "tag": "ИИ-агенты",
+                "title_ru": "OpenAI упростила сборку автономных агентов",
+                "lead": "Вышел фреймворк из 5 базовых инструментов, который снижает ручную настройку на 38%.",
+                "key_points": [
+                    "В пакет вошли 5 базовых инструментов для рабочих сценариев.",
+                    "В пилотных командах затраты на оркестрацию упали на 38%.",
+                    "Выдуманный факт про 999 серверов должен отсеяться отдельно.",
+                ],
+                "evidence": "announced 5 core tools for autonomous workflows",
+                "analysis": "Это снижает порог входа: вместо громоздкой обвязки можно быстрее собирать рабочие цепочки.",
+                "takeaway": "Стоит сравнить новый подход с текущими пайплайнами на одном пилотном процессе.",
+                "score": 9,
             }],
             "tools": [],
         }
-        res, rejected = digest.validate(raw_ok, items, False, {"max_news": 5, "max_tools": 3})
+        res, rejected = digest.validate(raw_ok, items, False, {"max_news": 4, "max_tools": 2})
         self.assertEqual(len(res["news"]), 1)
         self.assertEqual(rejected, 0)
+        # Grounded key points kept, single hallucinated bullet dropped without losing the article!
+        self.assertEqual(len(res["news"][0]["key_points"]), 2)
+        self.assertEqual(res["news"][0]["read_mode"], "full")
 
-        raw_bad_num = json.loads(json.dumps(raw_ok))
-        raw_bad_num["news"][0]["fact"] = "Компания заявила о 99 базовых инструментах."
-        res2, rejected2 = digest.validate(raw_bad_num, items, False, {"max_news": 5, "max_tools": 3})
+        # Invented metric inside lead still causes full rejection.
+        raw_bad_lead = json.loads(json.dumps(raw_ok))
+        raw_bad_lead["news"][0]["lead"] = "Компания выпустила 99 базовых инструментов."
+        res2, rejected2 = digest.validate(raw_bad_lead, items, False, {"max_news": 4, "max_tools": 2})
         self.assertEqual(len(res2["news"]), 0)
         self.assertEqual(rejected2, 1)
+
+    # ------------------------------------------------------------------ Telegram HTML formatting
+
+    def test_render_and_split_message_produces_clean_safe_html(self) -> None:
+        items = [{
+            "id": "abc123456789",
+            "title": "Agent <Framework> & Co",
+            "summary": "Summary",
+            "source": "openai.com",
+            "link": "https://openai.com/news/agents?a=1&b=2",
+            "date": self.now,
+            "topics": ["agents"],
+            "read_mode": "full",
+        }]
+        res = {
+            "executive_summary": "Короткая картина дня <важно>.",
+            "news": [{
+                "id": "abc123456789",
+                "tag": "ИИ-агенты",
+                "title_ru": "Новый стандарт ИИ-агентов",
+                "lead": "Понятное объяснение сути.",
+                "key_points": ["Факт 1", "Факт 2"],
+                "analysis": "Глубокий комментарий аналитика.",
+                "takeaway": "Практический вывод.",
+                "score": 9,
+                "read_mode": "full",
+            }],
+            "tools": [],
+            "trends": [],
+            "actions": [],
+        }
+        rendered = digest.render(items, res, [], [{"source": "https://openai.com/news/rss.xml", "ok": True}], 0, self.now, "news", {"timezone": "Asia/Almaty"})
+        self.assertIn("<b>📊 АНАЛИТИЧЕСКИЙ ДАЙДЖЕСТ</b>", rendered)
+        self.assertIn("<blockquote>Короткая картина дня &lt;важно&gt;.</blockquote>", rendered)
+        self.assertIn("📖 полный разбор", rendered)
+        self.assertIn('href="https://openai.com/news/agents?a=1&amp;b=2"', rendered)
+        self.assertIn("Разбор аналитика:", rendered)
+
+        # Ensure splitting respects block boundaries and limit.
+        big = "\n\n".join(f"<b>Блок {i}</b>\n" + "Текст " * 40 for i in range(25))
+        parts = digest.split_message(big, limit=900)
+        self.assertGreater(len(parts), 1)
+        for part in parts:
+            self.assertLessEqual(len(part), 900)
+            self.assertEqual(part.count("<b>"), part.count("</b>"))
 
 
 if __name__ == "__main__":
