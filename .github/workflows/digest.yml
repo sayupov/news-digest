@@ -1,6 +1,8 @@
-name: News digest
+name: News Analyst Agent
 
 on:
+  pull_request:
+    branches: [main]
   schedule:
     # Off-:00 minutes avoid GitHub Actions top-of-hour queue delays (UTC+5).
     - cron: '19 2 * * *'    # ежедневно ~07:19 по Казахстану (UTC+5)
@@ -21,7 +23,7 @@ permissions:
   contents: write   # нужен только чтобы сохранить state.json (история, чтобы новости не повторялись)
 
 concurrency:
-  group: news-digest
+  group: news-digest-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -39,6 +41,7 @@ jobs:
         run: python -m unittest discover -s tests -v
 
       - name: Выбор режима
+        if: github.event_name != 'pull_request'
         id: mode
         shell: bash
         env:
@@ -54,7 +57,8 @@ jobs:
             echo "mode=news" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Сформировать и отправить отчёт
+      - name: Сформировать и отправить аналитический отчёт
+        if: github.event_name != 'pull_request'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -65,7 +69,7 @@ jobs:
         run: python digest.py '${{ steps.mode.outputs.mode }}'
 
       - name: Сохранить историю (сбой здесь не ломает отчёт)
-        if: success() && steps.mode.outputs.mode == 'news' && inputs.dry_run != true
+        if: success() && github.event_name != 'pull_request' && steps.mode.outputs.mode == 'news' && inputs.dry_run != true
         continue-on-error: true
         shell: bash
         run: |
