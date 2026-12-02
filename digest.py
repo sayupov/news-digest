@@ -275,15 +275,31 @@ EXEMPT_SOURCES = ("openai.com", "research.google", "blog.google", "huggingface.c
                   "producthunt.com")
 SOURCE_TYPES = (  # (часть домена, подпись типа источника)
     ("openai.com", "блог компании (заявления компании)"),
+    ("anthropic.com", "блог компании (заявления компании)"),
     ("research.google", "блог компании (заявления компании)"),
     ("blog.google", "блог компании (заявления компании)"),
     ("deepmind.google", "блог компании (заявления компании)"),
+    ("blogs.nvidia.com", "блог компании (заявления компании)"),
+    ("aws.amazon.com", "блог компании (заявления компании)"),
+    ("ai.meta.com", "блог компании (заявления компании)"),
+    ("mistral.ai", "блог компании (заявления компании)"),
     ("huggingface.co", "блог проекта (заявления авторов)"),
     ("github.com", "релиз проекта (заявления авторов)"),
     ("producthunt.com", "самоописание авторов продукта, не проверено"),
     ("techcrunch.com", "пресса (пересказ)"),
     ("technologyreview.com", "пресса (пересказ)"),
     ("agfundernews.com", "отраслевая пресса (пересказ)"),
+    ("digitalbusiness.kz", "казахстанская ИТ-пресса (пересказ)"),
+    ("kursiv.media", "деловая пресса Казахстана (пересказ)"),
+    ("astanahub.com", "портал Astana Hub (официальный анонс)"),
+    ("gov.kz", "официальный госпортал РК"),
+    ("primeminister.kz", "официальный госпортал РК"),
+    ("akorda.kz", "официальный госпортал РК"),
+    ("oecd.ai", "международная организация (OECD)"),
+    ("oecd.org", "международная организация (OECD)"),
+    ("fao.org", "международная организация (FAO)"),
+    ("worldbank.org", "международная организация (World Bank)"),
+    ("arxiv.org", "препринт исследования (не рецензировано)"),
     ("news.google.com", "агрегатор новостей, проверяйте по ссылке"),
 )
 
@@ -341,6 +357,15 @@ def choose(items: list[dict], state: dict, now: datetime, limit: int, weekly: bo
         it["key"] = k
         cands.append(it)
     chosen: list[dict] = []
+    # Гарантируем место новостям Казахстана по профильным темам (GovTech/ИИ и АПК).
+    kz_cands = [it for it in cands if it["topics"] and EVENT_KZ.search(f"{it.get('title', '')} {it.get('summary', '')}")]
+    for kz_topic in ("govtech", "agritech"):
+        for it in kz_cands:
+            if it not in chosen and kz_topic in it["topics"]:
+                chosen.append(it)
+                break
+    if not any(it in chosen for it in kz_cands) and kz_cands:
+        chosen.append(kz_cands[0])
     for topic in ("agritech", "govtech", "agents"):  # справедливый шанс редким темам
         for it in cands:
             if it not in chosen and topic in it["topics"]:
@@ -360,29 +385,98 @@ def choose(items: list[dict], state: dict, now: datetime, limit: int, weekly: bo
     return chosen[:limit]
 
 
-EVENT_KZ = re.compile(r"astana|almaty|uralsk|(?<![a-z])oral\b|kazakhstan|алматы|астан|уральск|казахстан|қазақстан", re.I)
+EVENT_KZ = re.compile(
+    r"astana|almaty|uralsk|shymkent|semei|semey|taraz|atyrau|(?<![a-z])oral\b|kazakhstan|"
+    r"алматы|астан|уральск|шымкент|семей|тараз|атырау|казахстан|қазақстан", re.I)
 EVENT_TOPIC = re.compile(
     r"(?<![a-z])(agents?|agentic|mcp|n8n|langchain|govtech|hackathon|llm|genai)(?![a-z])"
     r"|public sector|digital government|e-government|agritech|agtech|agricultur"
     r"|хакатон|агент(?!ств)|госуслуг|цифровизац|сельск|ауыл|агро|генеративн", re.I)
-EVENT_AI = re.compile(r"(?<![a-z])(ai|artificial intelligence|machine learning)(?![a-z])|искусственн|жасанды", re.I)
+EVENT_AI = re.compile(r"(?<![a-z])(ai|artificial intelligence|machine learning)(?![a-z])|искусственн|жасанды|\bии\b", re.I)
 EVENT_TYPE = re.compile(r"conference|forum|summit|hackathon|workshop|bootcamp|course|meetup|expo|"
-                        r"конференц|форум|хакатон|воркшоп|курс|митап|выставк", re.I)
+                        r"конференц|форум|хакатон|воркшоп|курс|митап|выставк|фестивал|круглый стол", re.I)
+EVENT_VENDOR_NOISE = re.compile(
+    r"solution lab|live demo|demo spotlight|executive dinner|ciso forum|bigquery|"
+    r"contact center|shadow ai|rogue agents|tokenomics|abnormal ai|max your .* roi|"
+    r"\bfor ai roi\b|product demo|vendor webinar|sponsored webinar|sales demo|"
+    r"g[-‑]?ton|групповой разбор|мастер[-‑]?майнд|demoday g[-‑]?ton|blender 3d|after effects|photoshop",
+    re.I,
+)
 
 
 def relevant_event(ev: dict) -> bool:
     text = f"{ev.get('title', '')} {ev.get('summary', '')} {ev.get('location', '')}"
-    if EVENT_KZ.search(text) or EVENT_TOPIC.search(text):
-        return True
+    is_kz = bool(EVENT_KZ.search(text))
+    is_hackathon = bool(re.search(r"hackathon|хакатон", text, re.I))
+    if EVENT_VENDOR_NOISE.search(text) and not is_hackathon:
+        return False
+    if is_kz:
+        return bool(EVENT_TOPIC.search(text) or EVENT_AI.search(text))
+    if EVENT_TOPIC.search(text):
+        return bool(is_hackathon or EVENT_TYPE.search(text))
     return bool(EVENT_AI.search(text) and EVENT_TYPE.search(text))
 
 
-def catalog_feeds(cfg: dict, now: datetime) -> list[str]:
-    """Turn a rotating batch of website domains into Google News RSS queries.
+def _event_priority(ev: dict) -> tuple[int, datetime]:
+    text = f"{ev.get('title', '')} {ev.get('summary', '')} {ev.get('location', '')}"
+    is_kz = bool(EVENT_KZ.search(text))
+    is_hackathon = bool(re.search(r"hackathon|хакатон", text, re.I))
+    rank = 0 if (is_kz and is_hackathon) else (1 if is_kz else (2 if is_hackathon else 3))
+    return (rank, ev["start"])
 
-    The catalog stores normal website addresses, not invented RSS URLs. Google
-    News RSS is used only as a public index to find recent publications from
-    the selected domain. A small batch keeps each GitHub Actions run reliable.
+
+def _localize(v) -> str:
+    if isinstance(v, dict):
+        return str(v.get("ru") or v.get("en") or v.get("kk") or "")
+    return str(v or "")
+
+
+def parse_astanahub_events(payload: bytes, api_url: str) -> list[dict]:
+    """Parse upcoming tech/AI events from Astana Hub's public JSON timeline API."""
+    data = json.loads(payload.decode("utf-8", errors="replace"))
+    host = urllib.parse.urlsplit(api_url).hostname or "astanahub.com"
+    events = []
+    for row in data.get("results", []):
+        title = plain(_localize(row.get("title")))[:220]
+        start = parse_date(row.get("datetime_start"))
+        if not title or not start:
+            continue
+        slug = str(row.get("slug") or "")
+        link = str(row.get("absolute_url") or (f"https://astanahub.com/ru/event/{slug}/" if slug else ""))
+        if not safe_url(link):
+            continue
+        city = str(row.get("city") or "").strip()
+        addr = plain(str(row.get("address") or row.get("event_location") or ""))
+        fmt = str(row.get("event_format") or "").lower()
+        if fmt == "online":
+            location = f"Онлайн ({city}, Казахстан)" if city else "Онлайн (Казахстан, Astana Hub)"
+        elif addr:
+            location = f"{addr}" if ("казахстан" in addr.lower() or "astana" in addr.lower() or "астана" in addr.lower()) else f"{city}, {addr}"
+        elif city:
+            location = f"{city}, Казахстан"
+        else:
+            location = "Казахстан, Astana Hub"
+        events.append({
+            "title": title,
+            "summary": plain(_localize(row.get("content")))[:500],
+            "location": location[:160],
+            "start": start,
+            "all_day": start.astimezone(timezone(timedelta(hours=5))).hour == 0 and start.minute == 0,
+            "link": link,
+            "source": host,
+            "kind": "event",
+        })
+    return events
+
+
+def catalog_feeds(cfg: dict, now: datetime) -> list[str]:
+    """Build a non-overlapping rotating batch of RSS / Google News queries from sources.json.
+
+    Each entry may specify:
+    - ``rss``: direct HTTPS RSS/Atom feed URL;
+    - ``query``: explicit Google News search query (preserves subpaths or topic filters);
+    - ``lang``: ``ru`` (Kazakhstan/Russian locale) or ``en`` (global English locale);
+    - ``url``: website URL used as fallback ``site:<domain>`` query.
     """
     filename = cfg.get("source_catalog")
     if not filename:
@@ -393,34 +487,57 @@ def catalog_feeds(cfg: dict, now: datetime) -> list[str]:
     except (OSError, ValueError, TypeError):
         LOG.warning("каталог источников не прочитан")
         return []
-    unique, seen = [], set()
+
+    unique: list[str] = []
+    seen: set[str] = set()
     for source in sources:
-        url = source.get("url", "")
-        domain = urllib.parse.urlsplit(url).hostname
-        if not domain:
+        rss_url = str(source.get("rss") or "").strip()
+        if rss_url and safe_url(rss_url):
+            key = f"rss:{rss_url}"
+            if key not in seen:
+                seen.add(key)
+                unique.append(rss_url)
             continue
-        domain = domain.lower().removeprefix("www.")
-        if domain in seen:
+
+        query = str(source.get("query") or "").strip()
+        url = str(source.get("url") or "").strip()
+        domain = (urllib.parse.urlsplit(url).hostname or "").lower().removeprefix("www.")
+        if not query:
+            if not domain:
+                continue
+            query = f"site:{domain}"
+        if "when:" not in query:
+            query = f"{query} when:14d"
+
+        lang = str(source.get("lang") or "").lower()
+        if lang not in ("ru", "en"):
+            lang = "ru" if domain.endswith((".kz", ".ru")) else "en"
+        locale = {"hl": "ru", "gl": "KZ", "ceid": "KZ:ru"} if lang == "ru" else {"hl": "en", "gl": "US", "ceid": "US:en"}
+
+        key = f"gn:{lang}:{query.casefold()}"
+        if key in seen:
             continue
-        seen.add(domain)
-        unique.append(domain)
+        seen.add(key)
+        unique.append("https://news.google.com/rss/search?" + urllib.parse.urlencode({"q": query, **locale}))
+
     if not unique:
         return []
     size = max(1, min(int(cfg.get("source_batch_size", 8)), len(unique)))
-    start = now.astimezone(ZoneInfo(cfg.get("timezone", "Asia/Oral"))).date().toordinal() % len(unique)
-    selected = [unique[(start + offset) % len(unique)] for offset in range(size)]
-    return [
-        "https://news.google.com/rss/search?" + urllib.parse.urlencode(
-            {"q": f"site:{domain}", "hl": "ru", "gl": "KZ", "ceid": "KZ:ru"}
-        )
-        for domain in selected
-    ]
+    day_num = now.astimezone(ZoneInfo(cfg.get("timezone", "Asia/Oral"))).date().toordinal()
+    start = (day_num * size) % len(unique)
+    return [unique[(start + offset) % len(unique)] for offset in range(size)]
 
 
 def collect_news(cfg: dict, now: datetime, hours: int) -> tuple[list[dict], list[dict]]:
     items, status = [], []
     cutoff = now - timedelta(hours=hours)
+    last_gn = 0.0
     for url in [*cfg.get("feeds", []), *catalog_feeds(cfg, now)]:
+        if urllib.parse.urlsplit(url).hostname == "news.google.com":
+            wait = 0.5 - (time.monotonic() - last_gn)
+            if wait > 0:
+                time.sleep(wait)
+            last_gn = time.monotonic()
         try:
             records = parse_feed(fetch(url, attempts=2, timeout=15), url)
             fresh = sorted((r for r in records if cutoff <= r["date"] <= now + timedelta(hours=2)),
@@ -435,6 +552,18 @@ def collect_news(cfg: dict, now: datetime, hours: int) -> tuple[list[dict], list
 
 def collect_events(cfg: dict, now: datetime, days: int) -> tuple[list[dict], list[dict]]:
     events, status = [], []
+    for url in cfg.get("event_apis", []):
+        try:
+            raw = fetch(url, headers={"Accept": "application/json"}, attempts=2, timeout=15)
+            recs = parse_astanahub_events(raw, url)
+            good = [e for e in recs if now - timedelta(hours=6) <= e["start"] <= now + timedelta(days=days)
+                    and relevant_event(e)]
+            events += good
+            status.append(dict(source=url, ok=True, fresh=len(good)))
+        except (FetchError, ValueError, TypeError) as exc:
+            status.append(dict(source=url, ok=False, error=str(exc)[:120]))
+            LOG.warning("API событий недоступен: %s (%s)", url, exc)
+
     for url in cfg.get("event_calendars", []):
         try:
             raw = fetch(url, attempts=2, timeout=15)
@@ -448,8 +577,9 @@ def collect_events(cfg: dict, now: datetime, days: int) -> tuple[list[dict], lis
         except (FetchError, ValueError) as exc:
             status.append(dict(source=url, ok=False, error=str(exc)[:120]))
             LOG.warning("календарь недоступен: %s (%s)", url, exc)
+
     uniq = {link_key(e): e for e in events}
-    return sorted(uniq.values(), key=lambda e: e["start"])[:cfg.get("max_events", 5)], status
+    return sorted(uniq.values(), key=_event_priority)[:cfg.get("max_events", 5)], status
 
 
 def event_alerts(events: list[dict], state: dict, now: datetime, weekly: bool) -> list[dict]:
