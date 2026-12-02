@@ -516,6 +516,17 @@ class DigestTests(unittest.TestCase):
         self.assertIn("https://blog.n8n.io/rss/", all_feeds)
         self.assertIn("https://ourworldindata.org/atom.xml", all_feeds)
 
+    def test_model_cooldown_deprioritizes_overloaded_models(self) -> None:
+        from agent import analyst
+        analyst._MODEL_COOLDOWN.clear()
+        analyst._mark_model_cooldown("gemini-3.5-flash", seconds=60.0)
+        ordered = analyst._order_models_with_cooldown(
+            ["gemini-3.5-flash", "gemini-flash-latest", "gemini-3.5-flash-lite"]
+        )
+        self.assertEqual(ordered[0], "gemini-flash-latest")
+        self.assertEqual(ordered[-1], "gemini-3.5-flash")
+        analyst._MODEL_COOLDOWN.clear()
+
 
 if __name__ == "__main__":
     unittest.main()

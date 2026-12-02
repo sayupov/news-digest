@@ -6,6 +6,8 @@ import json
 import logging
 import os
 import re
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 
@@ -88,6 +90,23 @@ ANALYST_SCHEMA_WEEKLY = (
 )
 
 
+_MODEL_LOCK = threading.Lock()
+_MODEL_COOLDOWN: dict[str, float] = {}
+
+
+def _mark_model_cooldown(model: str, seconds: float = 90.0) -> None:
+    with _MODEL_LOCK:
+        _MODEL_COOLDOWN[model] = time.monotonic() + seconds
+
+
+def _order_models_with_cooldown(chain: list[str]) -> list[str]:
+    now = time.monotonic()
+    with _MODEL_LOCK:
+        healthy = [m for m in chain if _MODEL_COOLDOWN.get(m, 0.0) <= now]
+        cooling = [m for m in chain if _MODEL_COOLDOWN.get(m, 0.0) > now]
+    return healthy + cooling
+
+
 def call_gemini(
     prompt: str,
     *,
@@ -96,13 +115,14 @@ def call_gemini(
     max_output_tokens: int = 4096,
     timeout: int = 65,
 ) -> dict:
-    """Call Gemini REST API with JSON response mode and automatic model fallback."""
+    """Call Gemini REST API with JSON response mode, cooldown tracking, and automatic fallback."""
     key = os.environ.get("GEMINI_API_KEY", "")
     if not key:
         raise RuntimeError("GEMINI_API_KEY не задан")
     base_chain = list(model_chain or ANALYST_MODEL_CHAIN)
     first = os.environ.get("GEMINI_MODEL", "").strip()
-    chain = ([first] if first else []) + [m for m in base_chain if m != first]
+    raw_chain = ([first] if first else []) + [m for m in base_chain if m != first]
+    chain = _order_models_with_cooldown(raw_chain)
 
     body = json.dumps(
         dict(
@@ -142,6 +162,8 @@ def call_gemini(
             return parsed
         except HTTPStatusError as exc:
             problems.append(f"{model}: HTTP {exc.status}")
+            if exc.status in (429, 503):
+                _mark_model_cooldown(model, seconds=90.0)
         except FetchError as exc:
             problems.append(f"{model}: {exc}")
         except (ValueError, KeyError, IndexError, TypeError):
@@ -378,7 +400,7 @@ def analyze_articles_parallel(
     cfg: dict,
     *,
     llm_fn=call_gemini,
-    max_workers: int = 3,
+    max_workers: int = 2,
 ) -> tuple[dict, int]:
     """Analyze selected articles concurrently (one dedicated Gemini call per article)."""
     weekly = mode == "weekly"
@@ -414,7 +436,11 @@ def analyze_articles_parallel(
 
     workers = max(1, min(max_workers, len(pool_items)))
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = {pool.submit(_run_one, it): it for it in pool_items}
+        futures = {}
+        for idx, it in enumerate(pool_items):
+            if idx > 0 and llm_fn is call_gemini:
+                time.sleep(0.6)
+            futures[pool.submit(_run_one, it)] = it
         for fut in as_completed(futures):
             it = futures[fut]
             try:
