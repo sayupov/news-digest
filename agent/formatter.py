@@ -89,11 +89,15 @@ def render(
 
             card_lines.append("")
             card_lines.append(
-                f"<blockquote><b>Разбор аналитика:</b> {esc(r['analysis'])}</blockquote>"
+                f"<blockquote expandable><b>Разбор аналитика:</b> {esc(r['analysis'])}</blockquote>"
             )
             card_lines.append(f"💡 <b>Что взять в работу:</b> {esc(r['takeaway'])}")
             src_label = source_type(s["source"])
             card_lines.append(f"🔗 {_link(s['link'], f'Читать оригинал ({src_label})')}")
+            also = [src[aid] for aid in (r.get("also_ids") or []) if aid in src]
+            if also:
+                also_links = ", ".join(_link(a["link"], a["source"]) for a in also)
+                card_lines.append(f"📎 <i>Также пишут:</i> {also_links}")
             blocks.append("\n".join(card_lines))
 
     if res.get("tools"):

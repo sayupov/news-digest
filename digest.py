@@ -63,6 +63,7 @@ from agent.sources import (
     parse_date,
     parse_feed,
     parse_ics,
+    parse_telegram_channel,
     plain,
     relevant_event,
     source_type,
@@ -158,6 +159,8 @@ def run(argv: list[str] | None = None) -> int:
                 raise RuntimeError(f"ни один разбор не прошёл проверку (отклонено {rejected})")
         text = render(selected, res, events, statuses, rejected, now, mode, cfg)
         used = {e["id"] for sec in ("news", "tools", "actions") for e in res[sec]}
+        for n in res["news"]:
+            used.update(n.get("also_ids") or [])
         published = [i for i in selected if i["id"] in used]
     except RuntimeError as exc:
         if "GEMINI_API_KEY" in str(exc):

@@ -1,4 +1,4 @@
-"""Feed, calendar, and Astana Hub API collection, deduplication, and candidate selection."""
+"""Feed, GitHub releases, public Telegram channels, calendar, and Astana Hub API collection."""
 from __future__ import annotations
 
 import hashlib
@@ -43,9 +43,16 @@ def _tag(t: str) -> str:
 
 
 def parse_feed(payload: bytes, feed_url: str) -> list[dict]:
-    """Parse RSS/Atom XML preserving both short summary and richer RSS body when provided."""
+    """Parse RSS/Atom XML preserving full RSS body and GitHub repository release prefixes."""
     root = ET.fromstring(payload.lstrip(b"\xef\xbb\xbf \r\n\t"))
-    host = urllib.parse.urlsplit(feed_url).hostname or ""
+    parsed_url = urllib.parse.urlsplit(feed_url)
+    host = parsed_url.hostname or ""
+    gh_repo = ""
+    if host == "github.com":
+        parts = [p for p in parsed_url.path.split("/") if p]
+        if len(parts) >= 2:
+            gh_repo = parts[1]
+
     out = []
     for node in root.iter():
         if _tag(node.tag) not in ("item", "entry"):
@@ -80,8 +87,42 @@ def parse_feed(payload: bytes, feed_url: str) -> list[dict]:
                     it["summary"] = cleaned[:650]
             elif name in ("pubDate", "published", "updated", "date") and it["date"] is None:
                 it["date"] = parse_date(val)
+        if gh_repo and it["title"] and gh_repo.casefold() not in it["title"].casefold():
+            it["title"] = f"{gh_repo}: {it['title']}"[:220]
         if it["title"] and it["link"] and it["date"]:
             out.append(it)
+    return out
+
+
+def parse_telegram_channel(payload: bytes, channel: str) -> list[dict]:
+    """Parse recent public posts from https://t.me/s/<channel> without API keys."""
+    raw = payload.decode("utf-8", errors="replace")
+    blocks = re.split(r'(?=<div class="tgme_widget_message_wrap\b)', raw)
+    out = []
+    for blk in blocks[1:]:
+        post_m = re.search(r'data-post="([^"]+)"', blk)
+        time_m = re.search(r'<time[^>]+datetime="([^"]+)"', blk)
+        text_m = re.search(r'<div class="tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>', blk, re.S)
+        if not post_m or not time_m or not text_m:
+            continue
+        dt = parse_date(time_m.group(1))
+        text = plain(text_m.group(1))
+        if not dt or len(text) < 25:
+            continue
+        first_sent = re.split(r"(?<=[.!?])\s+", text, maxsplit=1)[0]
+        title = first_sent[:160] if len(first_sent) >= 20 else text[:160]
+        link = f"https://t.me/{post_m.group(1)}"
+        if not safe_url(link):
+            continue
+        out.append({
+            "title": title,
+            "link": link,
+            "summary": text[:650],
+            "rss_content": text[:5000],
+            "date": dt,
+            "source": f"t.me/{channel}",
+            "kind": "news",
+        })
     return out
 
 
@@ -159,17 +200,17 @@ def _rx(*words: str) -> re.Pattern:
 
 TOPICS = {
     "agents": (
-        _rx("agent", "mcp", "n8n", "langchain", "langgraph", "workflow", "automat", "ии-агент", "агентн", "агентов", "автоматиз"),
+        _rx("agent", "mcp", "n8n", "langchain", "langgraph", "workflow", "automat", "claude-code", "ии-агент", "агентн", "агентов", "автоматиз"),
         30,
         "ИИ-агенты",
     ),
     "models": (
-        _rx("gpt", "claude", "gemini", "llama", "mistral", "qwen", "deepseek", "multimodal", "open-weight", "llm", "language model", "языков", "мультимод", "нейросет"),
+        _rx("gpt", "claude", "gemini", "llama", "mistral", "qwen", "deepseek", "multimodal", "open-weight", "llm", "language model", "языков", "мультимод", "нейросет", "жасанды интеллект"),
         25,
         "Модели ИИ",
     ),
     "govtech": (
-        _rx("govtech", "public sector", "government", "digital government", "public service", "regulation", "цифровое право", "государств", "мемлекет", "регулир", "цифровизац"),
+        _rx("govtech", "public sector", "government", "digital government", "public service", "regulation", "цифровое право", "государств", "мемлекет", "регулир", "цифровизац", "цифрландыр"),
         25,
         "GovTech",
     ),
@@ -195,6 +236,10 @@ EXEMPT_SOURCES = (
 )
 
 SOURCE_TYPES = (
+    ("t.me/KZgovernment", "Telegram Правительства РК"),
+    ("t.me/aqorda_resmi", "Telegram Акорды"),
+    ("t.me/astana_hub", "Telegram Astana Hub"),
+    ("t.me/", "Telegram-канал"),
     ("openai.com", "блог OpenAI"),
     ("anthropic.com", "блог Anthropic"),
     ("research.google", "Google Research"),
@@ -205,7 +250,7 @@ SOURCE_TYPES = (
     ("ai.meta.com", "Meta AI"),
     ("mistral.ai", "Mistral AI"),
     ("huggingface.co", "Hugging Face"),
-    ("github.com", "GitHub"),
+    ("github.com", "релиз GitHub"),
     ("producthunt.com", "Product Hunt"),
     ("techcrunch.com", "TechCrunch"),
     ("technologyreview.com", "MIT Technology Review"),
@@ -226,11 +271,13 @@ SOURCE_TYPES = (
 
 
 def source_type(host: str) -> str:
-    clean_host = (host or "").lower().removeprefix("www.")
+    raw = (host or "").strip()
+    clean_host = raw.lower().removeprefix("www.")
     for part, label in SOURCE_TYPES:
-        if clean_host == part or clean_host.endswith("." + part):
+        p = part.lower()
+        if clean_host == p or clean_host.endswith("." + p) or clean_host.startswith(p):
             return label
-    return clean_host or "источник"
+    return raw or "источник"
 
 
 def topics_of(it: dict) -> list[str]:
@@ -264,7 +311,6 @@ def title_key(it: dict) -> str:
 def relevance(it: dict, now: datetime) -> float:
     rel = sum(TOPICS[t][1] for t in topics_of(it))
     age_h = max(0.0, (now - it["date"]).total_seconds() / 3600)
-    # Slight boost to direct publisher feeds where full-article reading succeeds cleanly.
     direct_bonus = 0.0 if (it.get("source") or "").endswith("news.google.com") else 6.0
     return rel + direct_bonus + max(0.0, 14 - age_h / 6)
 
@@ -316,7 +362,6 @@ def choose(items: list[dict], state: dict, now: datetime, limit: int, weekly: bo
         cands.append(it)
 
     chosen: list[dict] = []
-    # Guarantee slots for Kazakhstan GovTech/AI and AgriTech coverage.
     kz_cands = [
         it
         for it in cands
@@ -337,6 +382,9 @@ def choose(items: list[dict], state: dict, now: datetime, limit: int, weekly: bo
                 break
 
     producthunt = sum(1 for x in chosen if x["source"].endswith("producthunt.com"))
+    gh_releases = sum(1 for x in chosen if x["source"] == "github.com")
+    gh_limit = 2 if weekly else 1
+
     for it in cands:
         if len(chosen) >= limit:
             break
@@ -346,6 +394,10 @@ def choose(items: list[dict], state: dict, now: datetime, limit: int, weekly: bo
             if producthunt >= 2:
                 continue
             producthunt += 1
+        if it["source"] == "github.com":
+            if gh_releases >= gh_limit:
+                continue
+            gh_releases += 1
         chosen.append(it)
     return chosen[:limit]
 
@@ -475,8 +527,10 @@ def collect_news(cfg: dict, now: datetime, hours: int, root: Path = ROOT) -> tup
     items, status = [], []
     cutoff = now - timedelta(hours=hours)
     last_gn = 0.0
-    for url in [*cfg.get("feeds", []), *catalog_feeds(cfg, now, root=root)]:
-        if urllib.parse.urlsplit(url).hostname == "news.google.com":
+    all_feeds = [*cfg.get("feeds", []), *cfg.get("github_releases", []), *catalog_feeds(cfg, now, root=root)]
+    for url in all_feeds:
+        host = urllib.parse.urlsplit(url).hostname
+        if host == "news.google.com":
             wait = 0.5 - (time.monotonic() - last_gn)
             if wait > 0:
                 time.sleep(wait)
@@ -488,11 +542,31 @@ def collect_news(cfg: dict, now: datetime, hours: int, root: Path = ROOT) -> tup
                 key=lambda r: r["date"],
                 reverse=True,
             )
-            items += fresh[: cfg.get("max_items_per_feed", 10)]
+            cap = 2 if host == "github.com" else cfg.get("max_items_per_feed", 10)
+            items += fresh[:cap]
             status.append(dict(source=url, ok=True, fresh=len(fresh)))
         except (FetchError, ET.ParseError, ValueError) as exc:
             status.append(dict(source=url, ok=False, error=str(exc)[:120]))
             LOG.warning("лента недоступна: %s (%s)", url, exc)
+
+    for ch in cfg.get("telegram_channels", []):
+        handle = str(ch).lstrip("@").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_]{3,64}", handle):
+            continue
+        url = f"https://t.me/s/{handle}"
+        try:
+            records = parse_telegram_channel(fetch(url, attempts=2, timeout=15), handle)
+            fresh = sorted(
+                (r for r in records if cutoff <= r["date"] <= now + timedelta(hours=2)),
+                key=lambda r: r["date"],
+                reverse=True,
+            )
+            items += fresh[: cfg.get("max_items_per_feed", 10)]
+            status.append(dict(source=url, ok=True, fresh=len(fresh)))
+        except (FetchError, ValueError) as exc:
+            status.append(dict(source=url, ok=False, error=str(exc)[:120]))
+            LOG.warning("Telegram-канал недоступен: %s (%s)", url, exc)
+
     return items, status
 
 

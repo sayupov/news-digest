@@ -35,7 +35,7 @@ TRIAGE_SCHEMA = '{"selected_ids":["ID1","ID2"],"dropped_reasons":{"ID3":"при�
 
 ANALYST_SCHEMA = (
     '{"executive_summary":"2-3 живых предложения: главная картина дня и ключевой сдвиг",'
-    '"news":[{"id":"ID","tag":"ИИ-агенты | ИИ и модели | GovTech РК | AgriTech | Исследование",'
+    '"news":[{"id":"ID","also_ids":["ID2"],"tag":"ИИ-агенты | ИИ и модели | GovTech РК | AgriTech | Исследование",'
     '"title_ru":"Яркий и точный заголовок на русском, передающий суть",'
     '"lead":"2-4 понятных предложения простым языком: что произошло, как устроено и в чём новизна",'
     '"key_points":["Конкретный факт, цифра или механизм из статьи #1",'
@@ -269,7 +269,9 @@ def build_prompt(items: list[dict], mode: str, local_now: datetime, cfg: dict) -
         f"ФОРМАТ ОТВЕТА — строго валидный JSON без Markdown-обёрток:\n{schema}\n\n"
         "ОГРАНИЧЕНИЯ:\n"
         f"- Выбери до {max_news} самых сильных и разных по смыслу материалов (лучше 3-4 глубоких разбора, чем поверхностная вода) "
-        f"и до {max_tools} полезных инструментов (не дублируй один и тот же id между news и tools).\n"
+        f"и до {max_tools} полезных инструментов (включая значимые релизы на GitHub; не дублируй один и тот же id между news и tools).\n"
+        "- Кластеризация сюжетов: если несколько материалов описывают одно и то же событие/релиз, объедини их в ОДНУ новость "
+        "(выбери лучший id с полным текстом, а дубликаты перечисли в also_ids, до 2 штук; если дублей нет — []).\n"
         "- В lead и key_points используй только те цифры и факты, которые реально есть в article_text/title этого материала.\n"
         "- В evidence обязательно вставь КОРОТКУЮ ДОСЛОВНУЮ фразу (3-20 слов) из title или article_text материала (без перевода и изменений).\n"
         "- Ссылки не генерируй — они подставятся автоматически."
@@ -364,12 +366,15 @@ def validate(raw: dict, items: list[dict], weekly: bool, cfg: dict) -> tuple[dic
 
     # --- News items ---
     seen_news: set[str] = set()
+    clustered_ids: set[str] = set()
     rows = raw.get("news") if isinstance(raw.get("news"), list) else []
     for row in rows[: max_news + 4]:
         if len(out["news"]) >= max_news:
             break
         if not isinstance(row, dict) or row.get("id") not in src or row["id"] in seen_news:
             rejected += 1
+            continue
+        if row["id"] in clustered_ids:
             continue
         s = src[row["id"]]
         lead = clean(row.get("lead") or row.get("fact"), 900)
@@ -397,9 +402,17 @@ def validate(raw: dict, items: list[dict], weekly: bool, cfg: dict) -> tuple[dic
         sc = row.get("score")
         score = sc if isinstance(sc, int) and not isinstance(sc, bool) and 1 <= sc <= 10 else None
         seen_news.add(row["id"])
+        raw_also = row.get("also_ids") if isinstance(row.get("also_ids"), list) else []
+        also_ids = [
+            aid
+            for aid in dict.fromkeys(raw_also)
+            if isinstance(aid, str) and aid in src and aid != row["id"] and aid not in seen_news and aid not in clustered_ids
+        ][:2]
+        clustered_ids.update(also_ids)
         out["news"].append(
             {
                 "id": row["id"],
+                "also_ids": also_ids,
                 "tag": clean(row.get("tag"), 40),
                 "title_ru": clean(row.get("title_ru"), 180),
                 "lead": lead,
@@ -416,7 +429,7 @@ def validate(raw: dict, items: list[dict], weekly: bool, cfg: dict) -> tuple[dic
         key=lambda r: (r["read_mode"] == "full", r["score"] or 0),
         reverse=True,
     )
-    news_ids = {n["id"] for n in out["news"]}
+    news_ids = {n["id"] for n in out["news"]} | clustered_ids
 
     # --- Tools ---
     seen_tools: set[str] = set()

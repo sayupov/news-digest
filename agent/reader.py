@@ -20,6 +20,7 @@ MIN_FULL_ARTICLE_CHARS = 300
 SKIP_FULL_READ_HOSTS = (
     "news.google.com",
     "t.co",
+    "t.me",
     "youtube.com",
     "youtu.be",
 )
