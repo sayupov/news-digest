@@ -152,7 +152,7 @@ def run(argv: list[str] | None = None) -> int:
             rejected = 0
         else:
             res, rejected = analyze_articles_parallel(
-                selected, mode, local_now, cfg, max_workers=3
+                selected, mode, local_now, cfg, max_workers=2
             )
             if not res["news"] and not res["tools"]:
                 raise RuntimeError(f"ни один разбор не прошёл проверку (отклонено {rejected})")
