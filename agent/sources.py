@@ -9,6 +9,7 @@ import re
 import time
 import urllib.parse
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -246,11 +247,17 @@ SOURCE_TYPES = (
     ("blog.google", "блог Google"),
     ("deepmind.google", "Google DeepMind"),
     ("blogs.nvidia.com", "блог NVIDIA"),
+    ("blogs.microsoft.com", "Microsoft AI"),
+    ("developers.googleblog.com", "Google Developers"),
+    ("blog.langchain.com", "LangChain Blog"),
+    ("blog.n8n.io", "n8n Blog"),
     ("aws.amazon.com", "AWS ML Blog"),
     ("ai.meta.com", "Meta AI"),
     ("mistral.ai", "Mistral AI"),
     ("huggingface.co", "Hugging Face"),
     ("github.com", "релиз GitHub"),
+    ("ourworldindata.org", "Our World in Data"),
+    ("wp.oecd.ai", "OECD AI"),
     ("producthunt.com", "Product Hunt"),
     ("techcrunch.com", "TechCrunch"),
     ("technologyreview.com", "MIT Technology Review"),
@@ -524,17 +531,22 @@ def catalog_feeds(cfg: dict, now: datetime, root: Path = ROOT) -> list[str]:
 
 
 def collect_news(cfg: dict, now: datetime, hours: int, root: Path = ROOT) -> tuple[list[dict], list[dict]]:
-    items, status = [], []
+    items: list[dict] = []
+    status: list[dict] = []
     cutoff = now - timedelta(hours=hours)
-    last_gn = 0.0
+    max_per_feed = int(cfg.get("max_items_per_feed", 10))
+
     all_feeds = [*cfg.get("feeds", []), *cfg.get("github_releases", []), *catalog_feeds(cfg, now, root=root)]
-    for url in all_feeds:
+    direct_feeds = [u for u in all_feeds if urllib.parse.urlsplit(u).hostname != "news.google.com"]
+    gn_feeds = [u for u in all_feeds if urllib.parse.urlsplit(u).hostname == "news.google.com"]
+    tg_handles = [
+        str(ch).lstrip("@").strip()
+        for ch in cfg.get("telegram_channels", [])
+        if re.fullmatch(r"[A-Za-z0-9_]{3,64}", str(ch).lstrip("@").strip())
+    ]
+
+    def _fetch_rss(url: str) -> tuple[list[dict], dict]:
         host = urllib.parse.urlsplit(url).hostname
-        if host == "news.google.com":
-            wait = 0.5 - (time.monotonic() - last_gn)
-            if wait > 0:
-                time.sleep(wait)
-            last_gn = time.monotonic()
         try:
             records = parse_feed(fetch(url, attempts=2, timeout=15), url)
             fresh = sorted(
@@ -542,17 +554,13 @@ def collect_news(cfg: dict, now: datetime, hours: int, root: Path = ROOT) -> tup
                 key=lambda r: r["date"],
                 reverse=True,
             )
-            cap = 2 if host == "github.com" else cfg.get("max_items_per_feed", 10)
-            items += fresh[:cap]
-            status.append(dict(source=url, ok=True, fresh=len(fresh)))
+            cap = 2 if host == "github.com" else max_per_feed
+            return fresh[:cap], dict(source=url, ok=True, fresh=len(fresh))
         except (FetchError, ET.ParseError, ValueError) as exc:
-            status.append(dict(source=url, ok=False, error=str(exc)[:120]))
             LOG.warning("лента недоступна: %s (%s)", url, exc)
+            return [], dict(source=url, ok=False, error=str(exc)[:120])
 
-    for ch in cfg.get("telegram_channels", []):
-        handle = str(ch).lstrip("@").strip()
-        if not re.fullmatch(r"[A-Za-z0-9_]{3,64}", handle):
-            continue
+    def _fetch_tg(handle: str) -> tuple[list[dict], dict]:
         url = f"https://t.me/s/{handle}"
         try:
             records = parse_telegram_channel(fetch(url, attempts=2, timeout=15), handle)
@@ -561,11 +569,42 @@ def collect_news(cfg: dict, now: datetime, hours: int, root: Path = ROOT) -> tup
                 key=lambda r: r["date"],
                 reverse=True,
             )
-            items += fresh[: cfg.get("max_items_per_feed", 10)]
-            status.append(dict(source=url, ok=True, fresh=len(fresh)))
+            return fresh[:max_per_feed], dict(source=url, ok=True, fresh=len(fresh))
         except (FetchError, ValueError) as exc:
-            status.append(dict(source=url, ok=False, error=str(exc)[:120]))
             LOG.warning("Telegram-канал недоступен: %s (%s)", url, exc)
+            return [], dict(source=url, ok=False, error=str(exc)[:120])
+
+    def _fetch_gn_batch() -> tuple[list[dict], list[dict]]:
+        gn_items: list[dict] = []
+        gn_status: list[dict] = []
+        last_gn = 0.0
+        for url in gn_feeds:
+            wait = 0.5 - (time.monotonic() - last_gn)
+            if wait > 0:
+                time.sleep(wait)
+            last_gn = time.monotonic()
+            recs, st = _fetch_rss(url)
+            gn_items.extend(recs)
+            gn_status.append(st)
+        return gn_items, gn_status
+
+    total_tasks = len(direct_feeds) + len(tg_handles) + (1 if gn_feeds else 0)
+    if total_tasks:
+        workers = max(1, min(6, total_tasks))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(_fetch_rss, u) for u in direct_feeds]
+            futures += [pool.submit(_fetch_tg, h) for h in tg_handles]
+            gn_future = pool.submit(_fetch_gn_batch) if gn_feeds else None
+
+            for fut in as_completed(futures):
+                recs, st = fut.result()
+                items.extend(recs)
+                status.append(st)
+
+            if gn_future is not None:
+                gn_recs, gn_sts = gn_future.result()
+                items.extend(gn_recs)
+                status.extend(gn_sts)
 
     return items, status
 

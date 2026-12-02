@@ -403,6 +403,119 @@ class DigestTests(unittest.TestCase):
         self.assertIn("Также пишут:", html_out)
         self.assertIn("techcrunch.com", html_out)
 
+    def test_parallel_per_article_analysis_handles_skip_failure_and_synthesis(self) -> None:
+        items = [
+            {
+                "id": "art1",
+                "title": "DeepMind releases AlphaFlow for agent orchestration",
+                "summary": "Short teaser.",
+                "article_text": (
+                    "Google DeepMind published AlphaFlow, a runtime that coordinates multi-step tool calls "
+                    "with 40% lower latency across 500 enterprise benchmarks while preserving deterministic checks. "
+                    "Developers can run it locally or in cloud containers with standard JSON tool schemas."
+                ),
+                "source": "deepmind.google",
+                "link": "https://deepmind.google/blog/alphaflow",
+                "date": self.now,
+                "topics": ["agents"],
+            },
+            {
+                "id": "art2",
+                "title": "New open-source MCP Debugger CLI",
+                "summary": "CLI tool for inspecting MCP server traffic.",
+                "article_text": (
+                    "MCP Debugger is a lightweight open-source CLI tool that records tool requests and responses "
+                    "for Model Context Protocol servers, helping teams catch schema mismatches in under 5 minutes. "
+                    "It works with Python and Node.js agents without modifying production server code."
+                ),
+                "source": "github.com",
+                "link": "https://github.com/example/mcp-debugger",
+                "date": self.now,
+                "topics": ["agents"],
+            },
+            {
+                "id": "art3",
+                "title": "Generic PR fluff announcement",
+                "summary": "Company excited about AI future.",
+                "article_text": "",
+                "source": "example.com",
+                "link": "https://example.com/fluff",
+                "date": self.now,
+                "topics": ["models"],
+            },
+            {
+                "id": "art4",
+                "title": "Article that hits transient model error",
+                "summary": "Transient timeout test.",
+                "article_text": "",
+                "source": "example.com",
+                "link": "https://example.com/timeout",
+                "date": self.now,
+                "topics": ["govtech"],
+            },
+        ]
+
+        def fake_per_article_llm(prompt: str, **_kw):
+            if "AlphaFlow" in prompt:
+                return {
+                    "category": "news",
+                    "tag": "ИИ-агенты",
+                    "title_ru": "DeepMind выпустила AlphaFlow для быстрой оркестрации агентов",
+                    "lead": "Вышла среда AlphaFlow, которая снижает задержку агентных цепочек на 40% на 500 бенчмарках.",
+                    "key_points": [
+                        "Снижение задержки составило 40% в корпоративных тестах.",
+                        "Поддерживает запуск локально и в облачных контейнерах.",
+                    ],
+                    "analysis": "Это снимает главную боль многошаговых агентов — медленное ожидание цепочки вызовов.",
+                    "takeaway": "Проверить совместимость со своими JSON-схемами инструментов.",
+                    "evidence": "coordinates multi-step tool calls with 40% lower latency",
+                    "score": 9,
+                }
+            if "MCP Debugger" in prompt:
+                return {
+                    "category": "tool",
+                    "tag": "Инструмент",
+                    "title_ru": "MCP Debugger CLI",
+                    "lead": "Open-source утилита для перехвата и отладки запросов к MCP-серверам за 5 минут.",
+                    "key_points": [],
+                    "analysis": "Ускоряет отладку интеграций агентов.",
+                    "takeaway": "Попробовать на локальном Python MCP-сервере.",
+                    "evidence": "records tool requests and responses for Model Context Protocol",
+                    "score": 8,
+                }
+            if "PR fluff" in prompt:
+                return {"category": "skip"}
+            raise RuntimeError("transient timeout on art4")
+
+        res, rejected = digest.analyze_articles_parallel(
+            items, "news", self.now, {"max_news": 4, "max_tools": 2}, llm_fn=fake_per_article_llm
+        )
+        self.assertEqual(rejected, 0)
+        self.assertEqual(len(res["news"]), 1)
+        self.assertEqual(len(res["tools"]), 1)
+        self.assertEqual(res["news"][0]["id"], "art1")
+        self.assertEqual(res["tools"][0]["id"], "art2")
+
+        def fake_synth_llm(*_a, **_kw):
+            return {
+                "executive_summary": "Главный вектор дня — ускорение и отладка агентных систем в проде.",
+                "trends": [{"title": "Ускорение агентов", "text": "Инструменты зреют.", "ids": ["art1", "art2"]}],
+                "actions": [{"task": "Потестировать MCP Debugger", "why": "Ускорит отладку", "id": "art2"}],
+            }
+
+        res = digest.synthesize_briefing(res, items, "weekly", self.now, llm_fn=fake_synth_llm)
+        self.assertIn("ускорение и отладка", res["executive_summary"])
+        self.assertEqual(len(res["trends"]), 1)
+        self.assertEqual(len(res["actions"]), 1)
+
+    def test_catalog_includes_direct_rss_for_top_ai_blogs(self) -> None:
+        cfg = {"timezone": "Asia/Almaty", "source_catalog": "sources.json", "source_batch_size": 40}
+        all_feeds = digest.catalog_feeds(cfg, self.now)
+        self.assertIn("https://blogs.microsoft.com/ai/feed/", all_feeds)
+        self.assertIn("https://blog.langchain.com/rss/", all_feeds)
+        self.assertIn("https://blog.n8n.io/rss/", all_feeds)
+        self.assertIn("https://ourworldindata.org/atom.xml", all_feeds)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -23,14 +23,18 @@ from zoneinfo import ZoneInfo
 from agent.analyst import (
     ANALYST_MODEL_CHAIN,
     TRIAGE_MODEL_CHAIN,
+    analyze_articles_parallel,
+    build_article_prompt,
     build_prompt,
     build_triage_prompt,
     call_gemini,
     clean,
     evidence_ok,
     numbers_ok,
+    synthesize_briefing,
     triage_items,
     validate,
+    validate_single_article,
 )
 from agent.formatter import (
     local_date,
@@ -130,7 +134,7 @@ def run(argv: list[str] | None = None) -> int:
     # 3. Deep full-article reading in parallel
     max_article_chars = int(cfg.get("max_article_chars", MAX_ARTICLE_CHARS))
     if selected:
-        enrich_articles(selected, max_workers=4, max_chars=max_article_chars, timeout=12)
+        enrich_articles(selected, max_workers=6, max_chars=max_article_chars, timeout=12)
 
     if os.environ.get("DRY_RUN") == "1":
         print(build_prompt(selected, mode, local_now, cfg) if selected else "Свежих материалов нет")
@@ -140,28 +144,24 @@ def run(argv: list[str] | None = None) -> int:
         )
         return 0
 
-    # 4. Senior Analyst deep dive + Quality Gate
+    # 4. Parallel per-article Senior Analyst + Quality Gate + Executive Synthesis
     published: list[dict] = []
     try:
         if not selected:
             res = {"executive_summary": "", "news": [], "tools": [], "trends": [], "actions": []}
             rejected = 0
         else:
-            raw_analysis = call_gemini(
-                build_prompt(selected, mode, local_now, cfg),
-                model_chain=ANALYST_MODEL_CHAIN,
-                temperature=0.3,
-                max_output_tokens=12288,
-                timeout=110,
+            res, rejected = analyze_articles_parallel(
+                selected, mode, local_now, cfg, max_workers=3
             )
-            res, rejected = validate(raw_analysis, selected, weekly, cfg)
             if not res["news"] and not res["tools"]:
                 raise RuntimeError(f"ни один разбор не прошёл проверку (отклонено {rejected})")
-        text = render(selected, res, events, statuses, rejected, now, mode, cfg)
+            res = synthesize_briefing(res, candidates, mode, local_now)
+        text = render(candidates, res, events, statuses, rejected, now, mode, cfg)
         used = {e["id"] for sec in ("news", "tools", "actions") for e in res[sec]}
         for n in res["news"]:
             used.update(n.get("also_ids") or [])
-        published = [i for i in selected if i["id"] in used]
+        published = [i for i in candidates if i["id"] in used]
     except RuntimeError as exc:
         if "GEMINI_API_KEY" in str(exc):
             raise
@@ -199,6 +199,8 @@ __all__ = [
     "SOURCE_TYPES",
     "TOPICS",
     "TRIAGE_MODEL_CHAIN",
+    "analyze_articles_parallel",
+    "build_article_prompt",
     "build_prompt",
     "build_triage_prompt",
     "call_gemini",
@@ -224,6 +226,7 @@ __all__ = [
     "parse_date",
     "parse_feed",
     "parse_ics",
+    "parse_telegram_channel",
     "plain",
     "relevant_event",
     "render",
@@ -236,10 +239,12 @@ __all__ = [
     "source_type",
     "split_message",
     "strip_html",
+    "synthesize_briefing",
     "title_key",
     "topics_of",
     "triage_items",
     "validate",
+    "validate_single_article",
 ]
 
 
